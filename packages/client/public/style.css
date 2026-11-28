@@ -484,3 +484,24 @@ table.sheet { border-collapse: collapse; width: 100%; table-layout: fixed; font-
 .band-row .band { flex: 1 1 140px; margin-left: 0; }
 .log-bots { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 2px; }
 @media print { .log-bots { color: #000; } }
+
+
+/* ---------- 3B görünüm ---------- */
+/* Yerleşimi HTML belirler; kartlar canvas'ta (3B) çizilir. Düğmeler (el) tıklanabilir kalır ama görünmez. */
+/* Katman sırası: masa çerçevesi < canvas (kartlar çerçevenin üstünden uçabilsin) < koltuk yazıları < üst çubuk < katmanlar (z 5). */
+.game > canvas.scene3d { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; display: block; }
+.game.mode3d .hand { position: relative; z-index: 1; }
+.game.mode3d .topbar { position: relative; z-index: 4; }
+.game.mode3d .board { background: none; box-shadow: none; }
+.game.mode3d .board::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.45); pointer-events: none; z-index: 2; }
+.game.mode3d .seat-panel { background: transparent; position: relative; z-index: 3; }
+.game.mode3d .seat-panel.cert-win, .game.mode3d .seat-panel.cert-lose { background: transparent; }
+.game.mode3d .hand .card-btn,
+.game.mode3d .trick .slot .card,
+.game.mode3d .seat-panel .backs .card,
+.game.mode3d .seat-panel .pen-row .card { opacity: 0; box-shadow: none; filter: none; }
+.game.mode3d .hand.active .card-btn.legal { box-shadow: none; }
+.game.mode3d .slot.winner .card { box-shadow: none; }
+.game.mode3d .slot.lead .card { outline: none; }
+.game.mode3d .hand .card-btn { transition: none; }
+.topbar button.on { border-color: var(--accent); color: var(--accent); }

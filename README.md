@@ -23,6 +23,15 @@ Ortam değişkenleri: `PORT` (3001), `CLIENT_DIR`, `RIFKI_CONFIG` (JSON, örn. `
 | `packages/server` | Oda/koltuk yönetimi, WebSocket (`ws`), bot zamanlaması, kopma/bot devri, statik dosya sunumu |
 | `packages/client` | Web istemcisi (ES modülleri); `public/` sunucu tarafından sunulur |
 
+## 3B masa görünümü (three.js)
+
+Masa varsayılan olarak 3B çizilir: çuha masa, kalınlıklı ve gölgeli kartlar, çizimli papaz/kız/vale, kart uçuşları (~300 ms), sırası gelen oyuncunun önünde parlayan hale, alınan ellerin yığını. Üst çubuktaki **3B/2B** düğmesi tercihi değiştirir (tarayıcıda saklanır); **🔊/🔇** sesleri açıp kapatır.
+
+- **Yerleşimi HTML belirler, sahne onu çizer.** `screens.js` masayı eskisi gibi kurar; her çizimden sonra `table3d.js` kartların ekran konumlarını okuyup perspektifli kameradan masa düzlemine oturtur. Kartlara dokunma/tıklama yine HTML düğmeleridir (3B katman `pointer-events: none`), bu yüzden klavye/erişilebilirlik ve oyun mantığı değişmedi. `.game.mode3d` sınıfı HTML kartları görünmez yapar.
+- **Dosyalar** (`packages/client/public/`): `table3d.js` (sahne), `scene-plan.js` (saf: hedef farkı → animasyon planı, kare hızı denetimi; Node'da test edilir), `cardart.js` (kart yüzü/sırtı canvas çizimleri), `sound.js` + `sound-cues.js` (Web Audio sesleri; hangi olayda hangi ses saf fonksiyonda), `vendor/three.module.min.js` (three.js r170, MIT; CSP `script-src 'self'` olduğu için CDN değil yerel dosya; `/vendor/` bir hafta önbelleğe alınır).
+- **Geri dönüş:** WebGL yoksa 3B düğmesi hiç görünmez. Kare hızı art arda düşerse önce çözünürlük düşer, yine yavaşsa 2B'ye dönülür ve bildirim çıkar; WebGL bağlamı kesilirse de aynı şekilde 2B'ye dönülür. Düğmeyle yeniden denenebilir. `prefers-reduced-motion` açıksa animasyonlar anında biter. Geliştirme: `/?gov=0` kare hızı denetimini kapatır (yazılım GL ile ekran görüntüsü alırken).
+- Sahne yalnız masa ekranında yüklenir (`import()` ile tembel); ana ekran ve lobi three.js indirmez.
+
 ## Kurallar ve davranışlar
 
 - 20 el; her oyuncu 2 koz + 3 ceza sözleşmesi seçer; her ceza türü tam 2 kez oynanır; ilk 4 el ceza eli; ilk seçici karo 7'yi elinde tutan oyuncu, sonra saat yönünde.

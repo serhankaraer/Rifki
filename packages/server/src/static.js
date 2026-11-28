@@ -45,7 +45,7 @@ export function createStaticHandler(rootDir) {
     try {
       const body = await readFile(file);
       const type = MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream';
-      res.writeHead(200, { ...SECURITY_HEADERS, 'content-type': type, 'cache-control': 'no-cache', 'content-length': body.length });
+      res.writeHead(200, { ...SECURITY_HEADERS, 'content-type': type, 'cache-control': pathname.startsWith('/vendor/') ? 'public, max-age=604800' : 'no-cache', 'content-length': body.length });
       res.end(req.method === 'HEAD' ? undefined : body);
     } catch {
       res.writeHead(404, { ...SECURITY_HEADERS, 'content-type': 'text/plain; charset=utf-8' });

@@ -45,6 +45,9 @@ export function reduce(state, msg, now = Date.now()) {
     case '@tick':
       return pruneExpired(state, now);
 
+    case '@note': // yerel bilgi bildirimi (örn. 3B'den 2B'ye otomatik geçiş)
+      return addToast(state, msg.key, msg.params ?? {}, msg.kind ?? 'warn', now, TOAST_MS);
+
     case 'ROOM_JOINED':
       return { ...state, session: { code: msg.code, seat: msg.seat, token: msg.token, nickname: msg.nickname } };
 

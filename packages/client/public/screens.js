@@ -13,7 +13,7 @@ const TOTAL_HANDS = 20;
 // ---------- ortak ----------
 function cardFace(card, extra = '') {
   const { rank, suit } = parseCard(card);
-  return h('span', { class: `card ${isRed(suit) ? 'red' : 'black'} ${extra}`.trim(), 'aria-label': `${rank} ${t('suit.' + suit)}` },
+  return h('span', { class: `card ${isRed(suit) ? 'red' : 'black'} ${extra}`.trim(), dataset: { card }, 'aria-label': `${rank} ${t('suit.' + suit)}` },
     h('span', { class: 'rank' }, rank),
     h('span', { class: 'suit' }, SUIT_SYMBOL[suit]));
 }
@@ -265,7 +265,7 @@ function trickArea(state, trickInfo) {
     const seat = pos[name];
     const play = plays.find((p) => p.seat === seat);
     const lead = plays.length > 0 && plays[0].seat === seat;
-    return h('div', { class: `slot slot-${name} ${finished && winner === seat ? 'winner' : ''} ${lead ? 'lead' : ''}`.replace(/\s+/g, ' ').trim() },
+    return h('div', { class: `slot slot-${name} ${finished && winner === seat ? 'winner' : ''} ${lead ? 'lead' : ''}`.replace(/\s+/g, ' ').trim(), dataset: { seat } },
       play ? cardFace(play.card) : null,
       lead ? h('span', { class: 'lead-tag' }, t('game.led')) : null);
   };
@@ -470,13 +470,16 @@ export function tableScreen(state, ui, actions, now) {
   const trends = view.phase === 'PLAYING' ? seatTrend(view.handResults, view.scores, view.kingEnd, view.handNo) : view.scores.map(() => null);
   const handNotes = view.phase === 'PLAYING' ? seatHandNotes(view.handResults, view.scores, view.contract, view.kingEnd, view.handNo) : view.scores.map(() => null);
   const turnText = yourTurn ? t('game.yourTurn') : (view.turn !== null && view.turn !== undefined ? t('game.waitingFor', { name: seatName(room, view.turn) }) : '');
-  return h('main', { class: 'game' },
+  const scene3d = !!ui.mode3d && ui.scene === 'ready';
+  return h('main', { class: `game ${scene3d ? 'mode3d' : ''}`.trim() },
     connBanner(state),
     h('header', { class: 'topbar' },
       h('span', { class: 'hand-no' }, h('span', { class: 'lg' }, `${t('game.handWord')} `), `${view.handNo}/${TOTAL_HANDS}`),
       contractBadge(view),
       statusStrip(state),
       h('span', { class: `turn-note ${yourTurn ? 'mine' : ''}`.trim() }, turnText),
+      ui.canScene ? h('button', { id: 'mode3d', class: `small ${ui.mode3d ? 'on' : ''}`.trim(), 'aria-pressed': String(!!ui.mode3d), 'aria-label': t(ui.mode3d ? 'game.to2d' : 'game.to3d'), title: t(ui.mode3d ? 'game.to2d' : 'game.to3d'), onClick: () => actions.toggle3d() }, ui.mode3d ? '3D' : '2D') : null,
+      h('button', { id: 'sound', class: 'small', 'aria-pressed': String(!!ui.sound), 'aria-label': t(ui.sound ? 'game.soundOff' : 'game.soundOn'), title: t(ui.sound ? 'game.soundOff' : 'game.soundOn'), onClick: () => actions.toggleSound() }, ui.sound ? '🔊' : '🔇'),
       document.fullscreenEnabled ? h('button', { id: 'fullscreen', class: 'small', 'aria-label': t('game.fullscreen'), title: t('game.fullscreen'), onClick: () => actions.toggleFullscreen() }, '⛶') : null,
       h('button', { id: 'show-scores', class: 'small', 'aria-label': t('game.scores'), title: t('game.scores'), onClick: () => actions.toggleScores() }, h('span', { class: 'lg' }, t('game.scores')), h('span', { class: 'sm' }, '📊')),
       h('button', { id: 'leave', class: 'small danger', 'aria-label': t('game.leave'), title: t('game.leave'), onClick: () => actions.leave(true) }, h('span', { class: 'lg' }, t('game.leave')), h('span', { class: 'sm' }, '✕'))),

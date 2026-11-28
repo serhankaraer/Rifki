@@ -4,6 +4,8 @@ import { initialState, reduce, nextExpiry, seatName } from './store.js';
 import { formatGameLog, logFileName, LOG_STORAGE_KEY } from './gamelog.js';
 import { createNet } from './net.js';
 import { renderScreen } from './screens.js';
+import { soundCues } from './sound-cues.js';
+import { sfx, unlock, soundEnabled, setSoundEnabled } from './sound.js';
 
 const SESSION_KEY = 'rifki.session';
 const root = document.getElementById('app');
@@ -35,9 +37,25 @@ function loadLastLog() {
   } catch { return null; }
 }
 
+// 3B masa (three.js) yalnız WebGL varsa sunulur; sahne ilk masa ekranında tembel yüklenir.
+function webglOk() {
+  try {
+    const c = document.createElement('canvas');
+    const gl = c.getContext('webgl2') || c.getContext('webgl');
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    return !!gl;
+  } catch { return false; }
+}
+const CAN_SCENE = webglOk();
+function load3dPref() {
+  try { return localStorage.getItem('rifki.3d') !== '0'; } catch { return true; }
+}
+document.addEventListener('pointerdown', unlock, { passive: true });
+document.addEventListener('keydown', unlock, { passive: true });
+
 let state = initialState(loadSession());
 const hashCode = (location.hash || '').replace('#', '').toUpperCase().slice(0, 5);
-const ui = { form: { nickname: localStorage.getItem('rifki.nick') || '', code: /^[A-Z0-9]{5}$/.test(hashCode) ? hashCode : '' }, showScores: false, copied: false, king: false, traitSeat: null, logData: null, logCopied: false, lobbyTraits: {}, logHand: 1, lastLog: loadLastLog() };
+const ui = { form: { nickname: localStorage.getItem('rifki.nick') || '', code: /^[A-Z0-9]{5}$/.test(hashCode) ? hashCode : '' }, showScores: false, copied: false, king: false, traitSeat: null, logData: null, logCopied: false, lobbyTraits: {}, logHand: 1, lastLog: loadLastLog(), canScene: CAN_SCENE, mode3d: CAN_SCENE && load3dPref(), scene: 'off', sound: soundEnabled() };
 
 let tickTimer = null;
 let renderQueued = false;
@@ -72,7 +90,9 @@ function persistLog() {
 
 function dispatch(msg) {
   const prevSession = state.session;
+  const prevState = state;
   state = reduce(state, msg, Date.now());
+  for (const cue of soundCues(prevState, state)) sfx[cue]?.();
   if (state.session !== prevSession) saveSession(state.session);
   persistLog();
   if (msg.t === 'LEFT_ROOM' || (msg.t === 'ERROR' && msg.code === 'INVALID_TOKEN')) { ui.showScores = false; ui.traitSeat = null; ui.king = false; ui.logData = null; ui.lobbyTraits = {}; }
@@ -112,7 +132,47 @@ function render() {
   root.replaceChildren(renderScreen(state, ui, actions, Date.now()));
   restoreFocus(focus);
   if (scrollY) window.scrollTo(0, scrollY);
+  syncScene();
 }
+
+// ---- 3B sahne ----
+let table3d = null;
+function syncScene() {
+  const game = root.querySelector('.game');
+  if (!game || !ui.mode3d) { table3d?.stop(); return; }
+  if (!table3d) { loadScene(); return; }
+  if (ui.scene !== 'ready') return;
+  try { table3d.sync(game, state, ui); } catch (err) { console.error(err); fallback3d('error'); }
+}
+async function loadScene() {
+  if (ui.scene === 'loading' || ui.scene === 'failed') return;
+  ui.scene = 'loading';
+  try {
+    const m = await import('./table3d.js');
+    table3d = m.createTable3D({ onFallback: fallback3d, governor: new URLSearchParams(location.search).get('gov') !== '0' });
+    ui.scene = 'ready';
+  } catch (err) {
+    console.error(err);
+    ui.scene = 'failed'; ui.mode3d = false; ui.canScene = false;
+    dispatch({ t: '@note', key: 'note.fallback.error' });
+  }
+  scheduleRender();
+}
+/** 3B kullanılamıyor/yavaş: 2B görünüme dön ve bildir. Kullanıcı düğmeden yeniden deneyebilir. */
+function fallback3d(reason) {
+  ui.mode3d = false;
+  if (reason === 'context' || reason === 'error') { try { table3d?.dispose(); } catch { /* */ } table3d = null; ui.scene = 'off'; } else table3d?.stop();
+  dispatch({ t: '@note', key: `note.fallback.${reason}` });
+  scheduleRender();
+}
+let resizeQueued = false;
+function onResize() {
+  if (resizeQueued || !table3d) return;
+  resizeQueued = true;
+  requestAnimationFrame(() => { resizeQueued = false; table3d?.refresh(); });
+}
+window.addEventListener('resize', onResize);
+window.addEventListener('orientationchange', onResize);
 
 function localError(code) {
   dispatch({ t: 'ERROR', code });
@@ -168,6 +228,18 @@ const actions = {
   toggleKing() { ui.king = !ui.king; scheduleRender(); },
   toggleTraits(seat) { ui.traitSeat = ui.traitSeat === seat ? null : seat; scheduleRender(); },
   toggleScores() { ui.showScores = !ui.showScores; scheduleRender(); },
+  toggle3d() {
+    ui.mode3d = !ui.mode3d;
+    try { localStorage.setItem('rifki.3d', ui.mode3d ? '1' : '0'); } catch { /* */ }
+    if (!ui.mode3d) table3d?.stop();
+    scheduleRender();
+  },
+  toggleSound() {
+    ui.sound = !ui.sound;
+    setSoundEnabled(ui.sound);
+    if (ui.sound) { unlock(); sfx.card(); }
+    scheduleRender();
+  },
   /** Tam ekran: tarayıcının adres/sekme çubuklarını gizler (tablet/telefonda masa büyür). Kullanıcı dokunuşuyla çağrılmalıdır. */
   async toggleFullscreen() {
     try {

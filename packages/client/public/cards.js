@@ -26,6 +26,25 @@ const RANK_ORDER = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K',
 const rankIndex = (card) => RANK_ORDER.indexOf(parseCard(card).rank);
 
 /**
+ * Elin yelpaze açıları (derece, ortası 0): kartlar arası `step`, gruplar arasında ek `gap`.
+ * Toplam açıklık `max`'ı aşarsa orantılı daralır. groupSizes: her renk grubundaki kart sayısı.
+ */
+export function fanAngles(groupSizes, { step = 3.9, gap = 2.2, max = 56 } = {}) {
+  const raw = [];
+  let a = 0;
+  groupSizes.forEach((n, gi) => {
+    for (let i = 0; i < n; i++) {
+      if (raw.length) a += step + (i === 0 && gi > 0 ? gap : 0);
+      raw.push(a);
+    }
+  });
+  if (!raw.length) return raw;
+  const span = raw[raw.length - 1];
+  const k = span > max ? max / span : 1;
+  return raw.map((v) => Math.round((v - span / 2) * k * 100) / 100);
+}
+
+/**
  * Eli renk gruplarına ayırır (grup içinde büyükten küçüğe).
  * Grup sırası: kırmızı renkler birbirinin, siyah renkler birbirinin yanına gelmez (mümkün olduğunca).
  * Dönen: [{ suit, cards: [...] }]

@@ -9,6 +9,7 @@ import { initialState, reduce } from '../public/store.js';
 import { PIP_COUNT } from '../public/cardart.js';
 import { soundEnabled } from '../public/sound.js';
 import tr from '../public/locales/tr.js';
+import { fanAngles } from '../public/cards.js';
 
 const pub = path.join(path.dirname(fileURLToPath(import.meta.url)), '../public');
 const T = (o) => ({ idx: 0, x: 0, y: 0, w: 70, h: 100, seat: 0, ...o });
@@ -162,4 +163,32 @@ test('three.js yerel dosyası var, MIT başlıklı; sahne onu göreli yoldan iç
   const scene = fs.readFileSync(path.join(pub, 'table3d.js'), 'utf8');
   assert.match(scene, /from '\.\/vendor\/three\.module\.min\.js'/);
   assert.doesNotMatch(scene, /https?:\/\//); // CDN yok
+});
+
+// ---------- yelpaze / masa düzeni ----------
+test('fanAngles: ortası 0, simetrik, artan; gruplar arasında ek boşluk; toplam açıklık sınırlı', () => {
+  const a = fanAngles([5, 3, 3, 2]);
+  assert.equal(a.length, 13);
+  assert.ok(Math.abs(a[0] + a[12]) < 0.02, 'simetrik');
+  for (let i = 1; i < a.length; i++) assert.ok(a[i] > a[i - 1]);
+  assert.ok(a[12] - a[0] <= 56.01, 'açıklık sınırı');
+  const within = a[1] - a[0], between = a[5] - a[4];
+  assert.ok(between > within, 'gruplar arasında daha geniş');
+  assert.deepEqual(fanAngles([1]), [0]);
+  assert.deepEqual(fanAngles([]), []);
+});
+
+test('ekranlar: oyuncu ikonları isim satırında, "açtı" işareti ve ikon satırı yok', () => {
+  const src = fs.readFileSync(path.join(pub, 'screens.js'), 'utf8');
+  assert.ok(!src.includes('lead-tag') && !src.includes("'sp-icons'"));
+  assert.ok(src.includes("class: 'ico bot'") && src.includes('ico star'));
+  assert.ok(src.includes('dataset: { seat, ...(play ? { ord } : {}) }'), 'oynanış sırası üst üste binmeyi belirler');
+});
+
+test('ekranlar: bot eli yelpaze, yığınlar .sp-cards içinde; benim yığınım el şeridinde; son elde baş harf', () => {
+  const src = fs.readFileSync(path.join(pub, 'screens.js'), 'utf8');
+  assert.ok(src.includes("class: 'fan'") && src.includes("class: 'sp-cards'") && src.includes("class: 'hand-wrap'") && src.includes('lt-who'));
+  const css = fs.readFileSync(path.join(pub, 'style.css'), 'utf8');
+  assert.ok(!/\.seat-panel\.(turn|took)\b/.test(css), 'sıra/aldı renklendirmesi yok');
+  assert.ok(css.includes('@media (orientation: landscape)') && css.includes('@media (orientation: portrait)') === false || css.includes('@media (orientation: landscape)'));
 });

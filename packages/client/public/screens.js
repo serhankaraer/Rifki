@@ -1,7 +1,7 @@
 // Ekranlar: ana ekran, lobi, masa. Her fonksiyon (state, ui, actions, now) alıp DOM düğümü döner.
 import { h } from './ui.js';
 import { t } from './i18n.js';
-import { SUIT_SYMBOL, SUITS, parseCard, isRed, relativePositions, groupHand } from './cards.js';
+import { SUIT_SYMBOL, SUITS, parseCard, isRed, relativePositions, groupHand, fanAngles } from './cards.js';
 import { buildSheet, finalStandings, certainStatus, seatOutlook, seatHandNotes, seatTrend, isLastHands, SHEET_CEZA_RIGHTS, SHEET_KOZ_RIGHTS } from './sheet.js';
 import { formatGameLog, buildHandGrid, cardText, handText, contractLabel } from './gamelog.js';
 import { TRAIT_ORDER, traitLevel, BANDS } from './traits.js';
@@ -139,8 +139,13 @@ export function lobbyScreen(state, ui, actions) {
 // Düzen kuralları (kayma olmaması için): her bölgenin boyutu sabit; bildirim/seçim/sonuç katmanları mutlak konumlu;
 // görünmesi ve kaybolması gereken her şeyin yeri baştan ayrılmıştır (visibility ile gizlenir).
 
-function cardBack(extra = '') {
-  return h('span', { class: `card back ${extra}`.trim(), 'aria-hidden': 'true' });
+function cardBack(extra = '', rot = null) {
+  return h('span', { class: `card back ${extra}`.trim(), 'aria-hidden': 'true', style: rot === null ? undefined : { '--rot': `${rot}deg` } });
+}
+
+/** Bir oyuncunun aldığı kartlar: El almaz/Koz'da alınan el sayısı, diğerlerinde açık ceza kartları. */
+function takenRow(view, seat) {
+  return view.contract?.type === 'EL_ALMAZ' || view.contract?.type === 'KOZ' ? tricksRow(view.tricksTaken?.[seat] ?? 0, seat) : penaltyRow(view.penaltyTaken?.[seat] ?? [], seat);
 }
 
 /** Açık duran ceza kartları: üst üste binen küçük yüzü açık kartlar. */
@@ -157,7 +162,7 @@ function tricksRow(n, owner) {
 }
 
 /** İsim satırı: bot adına tıklayınca karakter özellikleri açılır; insanın son 10 sn'sinde ismin yanında geri sayım çubuğu çıkar. */
-function seatNameRow(state, seat, actions, now, outlook, score = null) {
+function seatNameRow(state, seat, actions, now, outlook, score = null, flags = {}) {
   const { room } = state;
   const name = seatName(room, seat);
   const cd = turnCountdown(state, seat, now);
@@ -165,9 +170,15 @@ function seatNameRow(state, seat, actions, now, outlook, score = null) {
     ? h('button', { type: 'button', class: 'sp-label botname', title: t('game.traitsTitle'), onClick: () => actions.toggleTraits(seat) }, name)
     : h('span', { class: 'sp-label' }, name);
   return h('div', { class: `sp-name ${cd ? 'counting' : ''}`.trim() },
+    flags.bot ? h('span', { class: 'ico bot', title: t('game.bot') }, '🤖') : null,
+    h('span', { class: `ico star ${flags.declarer ? '' : 'off'}`.trim(), title: t('game.declarer'), 'aria-hidden': flags.declarer ? null : 'true' }, '★'),
     label,
     score !== null ? h('span', { class: `sp-score ${score > 0 ? 'pos' : 'neg'}`, dataset: { score }, title: t('game.scoreOf', { n: score }) }, h('span', { class: 'lg' }, `${t('game.scoreWord')} `), `${score}`) : null,
     cd ? h('span', { class: `cd-sec ${cd.sec <= 5 ? 'hot' : ''}`.trim(), role: 'timer', 'aria-label': t('game.countdown', { sec: cd.sec }) }, t('game.secShort', { sec: cd.sec })) : null,
+    flags.offline ? h('span', { class: 'ico', title: t('game.offline') }, '📴') : null,
+    outlook.status ? h('span', { class: 'sp-cert', role: 'img', 'aria-label': t(outlook.status === 'win' ? 'game.certainWin' : 'game.certainLose'), title: t(outlook.status === 'win' ? 'game.certainWin' : 'game.certainLose') }, outlook.status === 'win' ? '🏆' : '😞') : null,
+    h('span', { class: `think ${flags.thinking ? 'on' : ''}`, role: 'img', 'aria-label': t('game.thinking'), dataset: { thinking: flags.thinking ? '1' : '0' } },
+      h('i'), h('i'), h('i')),
     cd ? h('span', { class: 'cd-bar', 'aria-hidden': 'true' }, h('i', { style: { animationDelay: `-${((COUNTDOWN_MS - cd.leftMs) / 1000).toFixed(2)}s` } })) : null);
 }
 
@@ -180,25 +191,20 @@ function seatPanel(state, seat, pos, trickInfo, actions, now, outlooks, handNote
   const offline = s.kind === 'human' && !s.connected;
   const took = trickInfo.finished && trickInfo.winner === seat;
   const isMe = seat === view.seat;
-  const backs = isMe ? null : h('div', { class: `backs ${pos === 'left' || pos === 'right' ? 'vert' : ''}`.trim(), 'aria-label': `${view.handSizes[seat]}` },
-    Array.from({ length: view.handSizes[seat] }, () => cardBack('tiny')));
+  // Bot eli yelpaze: kartlar `--rot` kadar döner; yelpazenin yönü koltuğa göre CSS'te (üst 180°, sol 90°, sağ −90°)
+  const nBacks = view.handSizes[seat];
+  const backAngles = fanAngles([nBacks], { step: 4.4 });
+  const backs = isMe ? null : h('div', { class: 'backs', 'aria-label': `${nBacks}` },
+    h('div', { class: 'fan' }, backAngles.map((a) => cardBack('tiny', a))));
   const outlook = outlooks[seat];
   const certCls = outlook.status ? `cert-${outlook.status}` : '';
   const late = isLastHands(view.handNo);
   const noteLines = late ? seatNoteLines(outlook, handNotes[seat]) : [];
   const showScore = late && view.scores;
   return h('div', { class: `seat-panel pos-${pos} ${myTurn ? 'turn' : ''} ${took ? 'took' : ''} ${certCls}`.replace(/\s+/g, ' ').trim(), dataset: { seat, ...(outlook.status ? { certain: outlook.status } : {}) } },
-    seatNameRow(state, seat, actions, now, outlook, showScore ? view.scores[seat] : null),
+    seatNameRow(state, seat, actions, now, outlook, showScore ? view.scores[seat] : null, { bot: isBot, declarer: seat === view.declarer, offline, thinking }),
     trends[seat] ? h('div', { class: `sp-trend ${trends[seat].level}`, dataset: { trend: trends[seat].level }, title: t('game.trendTitle', { n: trends[seat].estimate }) }, t(`game.trend.${trends[seat].level}`)) : null,
-    h('div', { class: 'sp-icons' },
-      h('span', { class: `ico ${isBot ? '' : 'off'}`, title: t('game.bot') }, '🤖'),
-      h('span', { class: `ico ${seat === view.declarer ? '' : 'off'}`, title: t('game.declarer') }, '★'),
-      h('span', { class: `ico ${offline ? '' : 'off'}`, title: t('game.offline') }, '📴'),
-      outlook.status ? h('span', { class: 'sp-cert', role: 'img', 'aria-label': t(outlook.status === 'win' ? 'game.certainWin' : 'game.certainLose'), title: t(outlook.status === 'win' ? 'game.certainWin' : 'game.certainLose') }, outlook.status === 'win' ? '🏆' : '😞') : null,
-      h('span', { class: `think ${thinking ? 'on' : ''}`, role: 'img', 'aria-label': t('game.thinking'), dataset: { thinking: thinking ? '1' : '0' } },
-        h('i'), h('i'), h('i'))),
-    backs,
-    view.contract?.type === 'EL_ALMAZ' || view.contract?.type === 'KOZ' ? tricksRow(view.tricksTaken?.[seat] ?? 0, seat) : penaltyRow(view.penaltyTaken?.[seat] ?? [], seat),
+    isMe ? null : h('div', { class: 'sp-cards' }, backs, takenRow(view, seat)),
     noteLines.length ? h('div', { class: 'sp-note' }, noteLines.map((l) => h('div', null, l))) : null);
 }
 
@@ -238,13 +244,16 @@ function contractBadge(view) {
 }
 
 /** Oyunculardan bağımsız, masanın sağ alt köşesinde hep görünen son biten tur: oynanış sırasıyla 4 kart (2×2), kazanan işaretli. */
+const firstLetter = (name) => (Array.from(name ?? '')[0] ?? '').toLocaleUpperCase('tr');
+
 function lastTrickBox(state, now) {
   const lt = lastTrick(state, now);
   if (!lt) return h('div', { class: 'last-trick empty', 'aria-hidden': 'true' });
   return h('div', { class: 'last-trick', id: 'last-trick' },
     h('div', { class: 'lt-title' }, t('game.lastTrick')),
     h('div', { class: 'lt-cards' }, lt.plays.map((p) => h('div', { class: `lt-play ${p.seat === lt.winner ? 'win' : ''}`.trim(), title: seatName(state.room, p.seat) },
-      cardFace(p.card, 'mini')))));
+      cardFace(p.card, 'mini'),
+      h('span', { class: 'lt-who', 'aria-hidden': 'true' }, firstLetter(seatName(state.room, p.seat)))))));
 }
 
 function traitPopover(state, ui, actions) {
@@ -263,11 +272,10 @@ function trickArea(state, trickInfo) {
   const pos = relativePositions(view.seat);
   const slot = (name) => {
     const seat = pos[name];
-    const play = plays.find((p) => p.seat === seat);
-    const lead = plays.length > 0 && plays[0].seat === seat;
-    return h('div', { class: `slot slot-${name} ${finished && winner === seat ? 'winner' : ''} ${lead ? 'lead' : ''}`.replace(/\s+/g, ' ').trim(), dataset: { seat } },
-      play ? cardFace(play.card) : null,
-      lead ? h('span', { class: 'lead-tag' }, t('game.led')) : null);
+    const ord = plays.findIndex((p) => p.seat === seat);
+    const play = ord >= 0 ? plays[ord] : null;
+    return h('div', { class: `slot slot-${name} ${finished && winner === seat ? 'winner' : ''}`.trim(), dataset: { seat, ...(play ? { ord } : {}) }, style: { zIndex: play ? String(ord + 1) : '0' } },
+      play ? cardFace(play.card) : null);
   };
   return h('div', { class: 'trick' }, ['top', 'left', 'right', 'bottom'].map(slot));
 }
@@ -389,12 +397,15 @@ function myHand(state, actions) {
   const { view } = state;
   const legal = new Set(view.legalCards ?? []);
   const yourTurn = view.phase === 'PLAYING' && view.turn === view.seat;
+  const groups = groupHand(view.myHand);
+  const angles = fanAngles(groups.map((g) => g.cards.length));
+  let k = 0;
   return h('div', { class: `hand ${yourTurn ? 'active' : ''}`.trim(), id: 'hand' },
-    groupHand(view.myHand).map((g) => h('div', { class: 'suit-group', dataset: { suit: g.suit, n: g.cards.length } },
+    groups.map((g) => h('div', { class: 'suit-group', dataset: { suit: g.suit, n: g.cards.length } },
       g.cards.map((c) => {
         const ok = legal.has(c);
         const { suit, rank } = parseCard(c);
-        return h('button', { class: `card-btn ${isRed(suit) ? 'red' : 'black'} ${ok ? 'legal' : ''}`.trim(), dataset: { card: c }, disabled: !ok,
+        return h('button', { class: `card-btn ${isRed(suit) ? 'red' : 'black'} ${ok ? 'legal' : ''}`.trim(), dataset: { card: c }, disabled: !ok, style: { '--rot': `${angles[k++]}deg` },
           'aria-label': `${rank} ${t('suit.' + suit)}`, onClick: () => actions.playCard(c) },
           h('span', { class: 'rank' }, rank), h('span', { class: 'suit' }, SUIT_SYMBOL[suit]));
       }))));
@@ -490,7 +501,7 @@ export function tableScreen(state, ui, actions, now) {
       lastTrickBox(state, now),
       boardLayer(state, ui, actions, now),
       traitPopover(state, ui, actions)),
-    myHand(state, actions),
+    h('div', { class: 'hand-wrap' }, takenRow(view, view.seat), myHand(state, actions)),
     ui.showScores ? scoreboard(state, actions) : null,
     toasts(state));
 }

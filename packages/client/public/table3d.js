@@ -9,6 +9,7 @@ const FOV = 18;               // derece (dikey): düşük = az perspektif eğril
 const PITCH = 22 * Math.PI / 180; // kamera eğimi: düşeyden
 const THICK = 2.2;            // kart kalınlığı (dünya birimi ≈ ekran pikseli)
 const LAYER = 0.5;            // üst üste binen kartlar arasındaki dikey fark
+const FACE_SCALE = 1.5;       // kart yüzü doku çözünürlüğü (büyük, yelpazeli kartlarda keskin görünsün)
 const FELT_TILE = 260;        // çuha dokusunun döşeme boyu
 const FIELDS = ['x', 'y', 'z', 'sx', 'sy', 'th', 'yaw', 'pop'];
 
@@ -86,7 +87,7 @@ export function createTable3D({ onFallback = () => {}, governor = true } = {}) {
     if (m) return m;
     let tex = faceTex.get(card);
     if (!tex) {
-      const c = document.createElement('canvas'); c.width = CARD_W; c.height = CARD_H; drawCardFace(c, card);
+      const c = document.createElement('canvas'); c.width = Math.round(CARD_W * FACE_SCALE); c.height = Math.round(CARD_H * FACE_SCALE); drawCardFace(c, card);
       tex = canvasTexture(c); faceTex.set(card, tex);
     }
     m = new THREE.MeshBasicMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
@@ -163,7 +164,6 @@ export function createTable3D({ onFallback = () => {}, governor = true } = {}) {
   const feltTex = canvasTexture(feltCanvas, { repeat: true });
   const felt = { mesh: null, sig: '', mask: null };
   const plates = new Map(); // koltuk → { mesh, sig, tex }
-  const halo = { mesh: null, sig: '', tex: null };
 
   function disposeMesh(m) {
     if (!m) return;
@@ -198,7 +198,7 @@ export function createTable3D({ onFallback = () => {}, governor = true } = {}) {
   function plateStyle(panel) {
     if (panel.classList.contains('cert-win')) return 'rgba(95,208,138,0.30)';
     if (panel.classList.contains('cert-lose')) return 'rgba(232,93,93,0.36)';
-    return 'rgba(0,0,0,0.28)';
+    return null; // koyu zemin yok: yalnız kesin çıkma/batma renk tonu
   }
   function updatePlates(game, cr) {
     const seen = new Set();
@@ -208,6 +208,7 @@ export function createTable3D({ onFallback = () => {}, governor = true } = {}) {
       const r = panel.getBoundingClientRect();
       const x = r.left - cr.left, y = r.top - cr.top, w = r.width, h = r.height;
       const fill = plateStyle(panel);
+      if (!fill) { const old = plates.get(seat); if (old) { disposeMesh(old.mesh); plates.delete(seat); } continue; }
       const sig = [x, y, w, h, fill, size.w, size.h, dpr].map((v) => (typeof v === 'number' ? Math.round(v * 10) / 10 : v)).join(',');
       let pl = plates.get(seat);
       if (pl && pl.sig === sig) continue;
@@ -224,27 +225,6 @@ export function createTable3D({ onFallback = () => {}, governor = true } = {}) {
     for (const [seat, pl] of plates) if (!seen.has(seat)) { disposeMesh(pl.mesh); plates.delete(seat); }
   }
 
-  const HALO_PAD = 30;
-  let haloActive = false;
-  function updateHalo(game, cr) {
-    const panel = game.querySelector('.seat-panel.turn');
-    haloActive = !!panel;
-    if (!panel) { if (halo.mesh) halo.mesh.visible = false; return; }
-    const r = panel.getBoundingClientRect();
-    const x = r.left - cr.left, y = r.top - cr.top, w = r.width, h = r.height;
-    const sig = [x, y, w, h, size.w, size.h, dpr].map((v) => Math.round(v * 10) / 10).join(',');
-    if (halo.mesh && halo.sig === sig) { halo.mesh.visible = true; return; }
-    halo.sig = sig;
-    disposeMesh(halo.mesh);
-    const c = document.createElement('canvas');
-    drawPlate(c, { w, h, pad: HALO_PAD, radius: 14, fill: 'rgba(0,0,0,0)', glow: 'rgba(255,208,96,0.95)', scale: Math.min(dpr, 1.5) });
-    const mat = new THREE.MeshBasicMaterial({ map: canvasTexture(c), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-    halo.mesh = new THREE.Mesh(gridGeometry(x - HALO_PAD, y - HALO_PAD, w + HALO_PAD * 2, h + HALO_PAD * 2, 8, 8), mat);
-    halo.mesh.position.y = 0.08;
-    halo.mesh.renderOrder = -1;
-    scene.add(halo.mesh);
-  }
-
   // ---- varlıklar (kartlar) ----
   const entities = new Map();
   let prevTargets = new Map();
@@ -253,6 +233,7 @@ export function createTable3D({ onFallback = () => {}, governor = true } = {}) {
 
   /** Ekran hedefinden masa düzlemindeki duruşu hesaplar. */
   function poseFor(t) {
+    if (t.rot) return rotatedPose(t);
     const c = toWorld(t.x, t.y);
     const a = toWorld(t.x - t.w / 2, t.y), b = toWorld(t.x + t.w / 2, t.y);
     const c1 = toWorld(t.x, t.y - t.h / 2), c2 = toWorld(t.x, t.y + t.h / 2);
@@ -263,6 +244,19 @@ export function createTable3D({ onFallback = () => {}, governor = true } = {}) {
       sx: land ? ez : ex, sy: land ? ex : ez,
       th: t.role === 'stack' ? Math.max(THICK, (t.count ?? 1) * 1.15) : THICK,
       yaw: land ? Math.PI / 2 : 0, pop: 1,
+    };
+  }
+
+  /** Ekranda `rot` (CSS, saat yönü, radyan) kadar dönmüş kart: yerel eksenler masa düzlemine indirilir, duruş (yaw) yukarı ekseninden bulunur. */
+  function rotatedPose(t) {
+    const s = Math.sin(t.rot), co = Math.cos(t.rot), hw = t.w / 2, hh = t.h / 2;
+    const c = toWorld(t.x, t.y);
+    const left = toWorld(t.x - co * hw, t.y - s * hw), right = toWorld(t.x + co * hw, t.y + s * hw);
+    const top = toWorld(t.x + s * hh, t.y - co * hh), bot = toWorld(t.x - s * hh, t.y + co * hh);
+    return {
+      x: c.x, z: c.z, y: (t.idx ?? 0) * LAYER,
+      sx: Math.hypot(right.x - left.x, right.z - left.z), sy: Math.hypot(top.x - bot.x, top.z - bot.z),
+      th: THICK, yaw: Math.atan2(-(top.x - bot.x), -(top.z - bot.z)), pop: 1,
     };
   }
 
@@ -310,8 +304,12 @@ export function createTable3D({ onFallback = () => {}, governor = true } = {}) {
 
   function dist(a, b) { return Math.hypot(a.x - b.x, a.z - b.z); }
 
+  /** İki duruş arasında en kısa yoldan dönmek için hedef yaw'ı 2π katlarıyla kaydırır. */
+  const wrapNear = (to, from) => { let d = to - from; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return from + d; };
+
   function startTween(e, to, { dur = MOVE_MS, delay = 0, now, arc = true, ease = easeOutCubic } = {}) {
     const from = { ...e.pose };
+    to = { ...to, yaw: wrapNear(to.yaw, from.yaw) };
     e.anim = { t0: now, dur: reduceMotion() ? 0 : dur, delay: reduceMotion() ? 0 : delay, from, to: { ...to }, dist: arc ? dist(from, to) : 0, arc, ease };
   }
 
@@ -332,10 +330,22 @@ export function createTable3D({ onFallback = () => {}, governor = true } = {}) {
 
   function closeEnough(a, b) {
     return Math.abs(a.x - b.x) < 0.3 && Math.abs(a.z - b.z) < 0.3 && Math.abs(a.sx - b.sx) < 0.3 && Math.abs(a.sy - b.sy) < 0.3
-      && Math.abs(a.y - b.y) < 0.05 && Math.abs(a.th - b.th) < 0.05 && a.yaw === b.yaw;
+      && Math.abs(a.y - b.y) < 0.05 && Math.abs(a.th - b.th) < 0.05 && Math.abs(wrapNear(b.yaw, a.yaw) - a.yaw) < 0.002;
   }
 
   // ---- hedeflerin DOM'dan toplanması ----
+/** Öğenin ve atalarının (stop'a kadar) toplam CSS dönüş açısı, radyan (saat yönü +). */
+function rotationOf(el, stop) {
+  let a = 0;
+  for (let n = el; n && n !== stop; n = n.parentElement) {
+    const tr = getComputedStyle(n).transform;
+    const m = tr && tr !== 'none' ? tr.match(/^matrix\(([^)]+)\)$/) : null;
+    if (m) { const v = m[1].split(',').map(Number); a += Math.atan2(v[1], v[0]); }
+  }
+  return Math.abs(a) < 1e-4 ? 0 : a;
+}
+
+
   function collectTargets(game, cr, view) {
     const me = view?.seat ?? null;
     const out = [];
@@ -344,50 +354,53 @@ export function createTable3D({ onFallback = () => {}, governor = true } = {}) {
     const hand = game.querySelector('.hand');
     const active = !!hand?.classList.contains('active');
     let idx = 0;
-    for (const grp of game.querySelectorAll('.hand .suit-group')) {
-      const btns = [...grp.querySelectorAll('.card-btn')];
-      if (!btns.length) continue;
-      const full = rel(btns[btns.length - 1]); // son kart kısalmaz: tam boyut
-      for (const b of btns) {
-        const r = rel(b);
-        out.push({ key: b.dataset.card, card: b.dataset.card, role: 'hand', seat: me, idx: idx++, x: r.x + full.w / 2, y: r.y + r.h / 2, w: full.w, h: r.h,
-          legal: active && b.classList.contains('legal'), dim: b.disabled });
-      }
+    // El yelpazedir: her düğme kendi tam boyutunda, `--rot` kadar dönük. Sınırlayıcı kutunun merkezi = kartın merkezi.
+    for (const b of game.querySelectorAll('.hand .suit-group .card-btn')) {
+      const r = rel(b);
+      out.push({ key: b.dataset.card, card: b.dataset.card, role: 'hand', seat: me, idx: idx++, x: r.x + r.w / 2, y: r.y + r.h / 2, w: b.offsetWidth, h: b.offsetHeight,
+        rot: rotationOf(b, game), legal: active && b.classList.contains('legal'), dim: b.disabled });
     }
 
+    // Masadaki kartlar: oynanış sırası (dataset.ord) üst üste binme sırasını belirler.
     let ti = 0;
     for (const slot of game.querySelectorAll('.trick .slot')) {
       const el = slot.querySelector('.card');
       if (!el) continue;
       const r = rel(el);
-      out.push({ key: el.dataset.card, card: el.dataset.card, role: 'trick', seat: Number(slot.dataset.seat), idx: ti++, x: r.x + r.w / 2, y: r.y + r.h / 2, w: r.w, h: r.h, winner: slot.classList.contains('winner') });
+      const ord = slot.dataset.ord !== undefined ? Number(slot.dataset.ord) : ti;
+      ti++;
+      out.push({ key: el.dataset.card, card: el.dataset.card, role: 'trick', seat: Number(slot.dataset.seat), idx: ord, x: r.x + r.w / 2, y: r.y + r.h / 2, w: el.offsetWidth, h: el.offsetHeight,
+        rot: rotationOf(el, game), winner: slot.classList.contains('winner') });
     }
 
+    // Bot elleri: yelpaze; her sırt kendi boyutunda ve toplam dönüşüyle (koltuk yönü + yelpaze açısı) okunur.
     for (const panel of game.querySelectorAll('.seat-panel')) {
       const seat = Number(panel.dataset.seat);
-      const backs = [...panel.querySelectorAll('.backs .card.back')];
-      if (backs.length) {
-        const full = rel(backs[backs.length - 1]);
-        backs.forEach((b, i) => {
-          const r = rel(b);
-          out.push({ key: `back:${seat}:${i}`, role: 'back', seat, idx: i, x: r.x + full.w / 2, y: r.y + full.h / 2, w: full.w, h: full.h });
-        });
+      [...panel.querySelectorAll('.backs .card.back')].forEach((b, i) => {
+        const r = rel(b);
+        out.push({ key: `back:${seat}:${i}`, role: 'back', seat, idx: i, x: r.x + r.w / 2, y: r.y + r.h / 2, w: b.offsetWidth, h: b.offsetHeight, rot: rotationOf(b, game) });
+      });
+    }
+
+    // Alınan kartlar (benimki de dahil: el şeridinde durur): sahibi satırın dataset'inden
+    for (const row of game.querySelectorAll('.pen-row')) {
+      const seat = Number(row.dataset.penalty);
+      if (row.classList.contains('tricks-row')) {
+        const n = Number(row.dataset.tricks) || 0;
+        const land = row.querySelector('.card.back');
+        if (land && n > 0) {
+          const r = rel(land);
+          out.push({ key: `stack:${seat}`, role: 'stack', seat, idx: 0, x: r.x + r.w / 2, y: r.y + r.h / 2, w: r.w, h: r.h, count: n });
+        }
+        continue;
       }
-      const pens = [...panel.querySelectorAll('.pen-row:not(.tricks-row) .card')];
-      if (pens.length) {
-        const full = rel(pens[pens.length - 1]);
-        pens.forEach((b, i) => {
-          const r = rel(b);
-          out.push({ key: b.dataset.card, card: b.dataset.card, role: 'pen', seat, idx: i, x: r.x + full.w / 2, y: r.y + full.h / 2, w: full.w, h: full.h });
-        });
-      }
-      const tr = panel.querySelector('.tricks-row');
-      const n = tr ? Number(tr.dataset.tricks) || 0 : 0;
-      const land = tr?.querySelector('.card.back');
-      if (land && n > 0) {
-        const r = rel(land);
-        out.push({ key: `stack:${seat}`, role: 'stack', seat, idx: 0, x: r.x + r.w / 2, y: r.y + r.h / 2, w: r.w, h: r.h, count: n });
-      }
+      const pens = [...row.querySelectorAll('.card')];
+      if (!pens.length) continue;
+      const full = rel(pens[pens.length - 1]); // son kart kısalmaz: tam boyut
+      pens.forEach((b, i) => {
+        const r = rel(b);
+        out.push({ key: b.dataset.card, card: b.dataset.card, role: 'pen', seat, idx: i, x: r.x + full.w / 2, y: r.y + full.h / 2, w: full.w, h: full.h });
+      });
     }
     return out;
   }
@@ -420,7 +433,6 @@ export function createTable3D({ onFallback = () => {}, governor = true } = {}) {
 
     updateFelt(board, cr);
     updatePlates(game, cr);
-    updateHalo(game, cr);
 
     const view = state.view;
     const targets = dedupeTargets(collectTargets(game, cr, view));
@@ -481,10 +493,7 @@ export function createTable3D({ onFallback = () => {}, governor = true } = {}) {
   // ---- çizim döngüsü ----
   let raf = 0;
   let lastTs = 0;
-  let lastDrawn = 0;
   let dirty = true;       // bir sonraki karede çizim gerekir (durum değişti)
-  let lowPower = false;   // zayıf cihaz: sürekli nabız yok
-  let slowPulse = 0;
   const gov = governor ? createGovernor({
     onLowerQuality() { if (dpr > 1) { dpr = 1; renderer.setPixelRatio(1); felt.sig = ''; lastArgs && sync(lastArgs.game, lastArgs.state, lastArgs.ui); } },
     onGiveUp() { onFallback('slow'); },
@@ -504,20 +513,12 @@ export function createTable3D({ onFallback = () => {}, governor = true } = {}) {
       applyPose(e);
       if (done) { e.anim = null; if (e.exiting) removeEntity(e); } else animating = true;
     }
-    // Hale nabzı yalnız cihaz yetiyorsa: ~20 kare/sn; kareler uzarsa (zayıf cihaz) nabız kapanır, hale sabit kalır.
-    const pulsing = !lowPower && haloActive && !!halo.mesh?.visible;
-    if (halo.mesh) halo.mesh.material.opacity = pulsing ? 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(ts / 330)) : 0.85;
-    if (animating || (pulsing && ts - lastDrawn > 48) || dirty) {
+    if (animating || dirty) {
       renderer.render(scene, camera);
-      lastDrawn = ts;
       dirty = false;
     }
-    if (pulsing && !animating) {
-      slowPulse = dt > 90 ? slowPulse + 1 : Math.max(0, slowPulse - 1);
-      if (slowPulse >= 8) { lowPower = true; dirty = true; }
-    }
     if (animating && gov) gov.sample(dt);
-    if (animating || pulsing || dirty) raf = requestAnimationFrame(frame);
+    if (animating || dirty) raf = requestAnimationFrame(frame);
     else lastTs = 0;
   }
   function kick() { if (!raf && attachedTo) raf = requestAnimationFrame(frame); }
@@ -525,7 +526,6 @@ export function createTable3D({ onFallback = () => {}, governor = true } = {}) {
   function idleDown() {
     for (const e of [...entities.values()]) removeEntity(e);
     prevTargets = new Map();
-    haloActive = false;
     if (raf) { cancelAnimationFrame(raf); raf = 0; }
   }
 
@@ -543,7 +543,7 @@ export function createTable3D({ onFallback = () => {}, governor = true } = {}) {
     dispose() {
       idleDown(); canvas.remove();
       for (const pl of plates.values()) disposeMesh(pl.mesh);
-      plates.clear(); disposeMesh(felt.mesh); disposeMesh(halo.mesh);
+      plates.clear(); disposeMesh(felt.mesh);
       for (const t of faceTex.values()) t.dispose();
       for (const m of faceMats.values()) m.dispose();
       backTexture?.dispose(); shadowTex.dispose(); feltTex.dispose();

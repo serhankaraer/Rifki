@@ -199,7 +199,7 @@ test('ekranlar: ceza yığını eğik ve üst üste (grid), değerler açıkta; 
   const art = fs.readFileSync(path.join(pub, 'cardart.js'), 'utf8');
   assert.ok(screens.includes("'pen-row pile'") && screens.includes("'--pr'") && screens.includes("'--n'"));
   assert.ok(/\.pen-row\.pile\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fill/.test(css));
-  assert.ok(/--tw:\s*clamp\(52px/.test(css), 'orta kartlar iki kat büyük');
+  assert.ok(/--tw:\s*clamp\(39px/.test(css), 'orta kartlar %25 küçültüldü');
   assert.ok(!art.includes('#dbeaf4'), 'saray kartı mavi zemin içermemeli');
 });
 

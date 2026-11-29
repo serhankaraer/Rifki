@@ -93,7 +93,7 @@ label { display: block; margin: 14px 0 6px; font-size: 0.9rem; color: var(--mute
 :root {
   --cw: clamp(40px, min(7.4vw, 10dvh), 78px);       /* elimdeki kart genişliği */
   --ch: calc(var(--cw) * 1.42);
-  --tw: clamp(52px, min(12.4vw, 15.2dvh), 104px);     /* masadaki (oynanan) kart genişliği */
+  --tw: clamp(39px, min(9.3vw, 11.4dvh), 78px);     /* masadaki (oynanan) kart genişliği */
   --mw: clamp(20px, min(4.4vw, 5.6dvh), 30px);      /* küçük kart: ceza kartları ve rakip elleri */
   --mh: calc(var(--mw) * 1.42);
   --bw: clamp(27px, min(6.2vw, 8dvh), 54px);      /* bot elleri ve alınan (ceza / el) kartları */
@@ -189,7 +189,7 @@ label { display: block; margin: 14px 0 6px; font-size: 0.9rem; color: var(--mute
 @media (orientation: landscape) {
   .hand-wrap { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; column-gap: 12px; }
   .hand-wrap .hand { grid-column: 2; grid-row: 1; }
-  .hand-wrap .pen-row { grid-column: 3; grid-row: 1; justify-self: start; justify-content: flex-start; margin: 0 0 8px calc(var(--cw) * -0.3); --pw: calc(var(--bw) * 7); --lines: 2; }
+  .hand-wrap .pen-row { grid-column: 3; grid-row: 1; justify-self: start; justify-content: flex-start; margin: 0 0 8px calc(var(--cw) * 0.5); --pw: calc(var(--bw) * 7); --lines: 2; }
 }
 .pen-row .card:last-child, .tricks-row .card:last-of-type { flex-shrink: 0; }
 
@@ -362,7 +362,7 @@ table.sheet { border-collapse: collapse; width: 100%; table-layout: fixed; font-
 .sheet tr.grand th, .sheet tr.grand td { font-size: 1rem; }
 
 @media (max-height: 520px) {
-  :root { --mw: clamp(16px, 4.2dvh, 24px); --bw: clamp(22px, 6.4dvh, 34px); --tw: clamp(40px, 11.2dvh, 56px); }
+  :root { --mw: clamp(16px, 4.2dvh, 24px); --bw: clamp(22px, 6.4dvh, 34px); --tw: clamp(30px, 8.4dvh, 42px); }
   .sx { height: 22px; font-size: 0.74rem; }
   .lt-title { display: none; }
   .last-trick.empty { width: 120px; height: 40px; }
@@ -552,12 +552,14 @@ table.sheet { border-collapse: collapse; width: 100%; table-layout: fixed; font-
 
 /* ---- el: yelpaze (3B) ---- */
 /* Kartlar aynı noktada üst üste durur, her biri `--rot` kadar, elin altındaki bir eksen noktası etrafında döner; tıklama alanları 3B kartlarla birebir örtüşür. */
-.game.mode3d .hand { position: relative; display: block; overflow: visible; padding: 0; height: calc(var(--ch) * 1.52 + 14px); --fan-r: calc(var(--cw) * 4.7); }
+/* yelpaze: açı aynı, yarıçap büyük → kartlar az üst üste biner (dokunması kolay). Dar ekranda yarıçap, yelpaze ekrandan taşmayacak kadar küçülür; kenar kartların alçalması için el yukarı alınır. */
+.game.mode3d .hand { position: relative; display: block; overflow: visible; padding: 0; --lift-y: calc(var(--cw) * 0.75); height: calc(var(--ch) * 1.52 + 14px + var(--lift-y));
+  --fan-r: min(calc(var(--cw) * 8.2), calc((100vw - 24px - var(--cw) * 1.9) / 0.94)); }
 .game.mode3d .hand .suit-group { display: contents; }
 .game.mode3d .hand .card-btn,
 .game.mode3d .hand.active .card-btn.legal,
 .game.mode3d .hand.active .card-btn.legal:hover {
-  position: absolute; left: 50%; bottom: calc(var(--ch) * 0.52); margin-left: calc(var(--cw) / -2);
+  position: absolute; left: 50%; bottom: calc(var(--ch) * 0.52 + var(--lift-y)); margin-left: calc(var(--cw) / -2);
   flex: none; width: var(--cw); min-width: 0; height: var(--ch);
   transform-origin: 50% calc(100% + var(--fan-r));
   transform: rotate(var(--rot, 0deg)) translateY(calc(var(--lift, 0px) * -1));
@@ -570,4 +572,4 @@ table.sheet { border-collapse: collapse; width: 100%; table-layout: fixed; font-
 .lt-who { position: absolute; right: -4px; top: -6px; min-width: 1.35em; height: 1.35em; padding: 0 2px; border-radius: 999px; background: #fff; color: #1a1a1a; border: 1px solid #777; font-size: 0.62rem; font-weight: 800; line-height: 1.2em; text-align: center; pointer-events: none; z-index: 1; }
 .game.mode3d .hand-wrap .pen-row .card { opacity: 0; box-shadow: none; filter: none; }
 .game.mode3d .hand-wrap { position: relative; z-index: 1; }
-.game.mode3d .hand { width: calc(var(--cw) * 6.4); }
+.game.mode3d .hand { width: calc(var(--fan-r) * 0.95 + var(--cw)); }

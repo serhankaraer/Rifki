@@ -22,7 +22,7 @@ export function unlock() {
 let noiseBuf = null;
 function noise() {
   if (noiseBuf || !ctx) return noiseBuf;
-  const len = Math.floor(ctx.sampleRate * 0.4);
+  const len = Math.floor(ctx.sampleRate * 0.8);
   noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0);
   for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
@@ -31,7 +31,22 @@ function noise() {
 
 function ready() { return enabled && ctx && ctx.state === 'running'; }
 
-function burst({ at = 0, dur = 0.06, freq = 1800, freqEnd = null, q = 0.9, gain = 0.25, type = 'bandpass' }) {
+// Süzgeçli gürültü sessiz kalır: tüm sesler tek bir çıkış kazancından ve hafif bir sınırlayıcıdan geçer.
+const MASTER = 3.4;
+let out = null;
+function output() {
+  if (out) return out;
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -10; comp.knee.value = 8; comp.ratio.value = 6; comp.attack.value = 0.002; comp.release.value = 0.08;
+  comp.connect(ctx.destination);
+  out = comp;
+  return out;
+}
+
+const jit = (v, p = 0.12) => v * (1 + (Math.random() * 2 - 1) * p); // her çalışta biraz farklı: aynı ses tekrar etmez
+
+/** Süzgeçten geçen gürültü darbesi: kâğıt/çuha sesleri bununla yapılır (ton yok). */
+function burst({ at = 0, dur = 0.06, freq = 1800, freqEnd = null, q = 0.9, gain = 0.25, type = 'bandpass', attack = 0.003 }) {
   const t0 = ctx.currentTime + at;
   const src = ctx.createBufferSource();
   src.buffer = noise();
@@ -41,31 +56,39 @@ function burst({ at = 0, dur = 0.06, freq = 1800, freqEnd = null, q = 0.9, gain 
   if (freqEnd) f.frequency.exponentialRampToValueAtTime(freqEnd, t0 + dur);
   const g = ctx.createGain();
   g.gain.setValueAtTime(0.0001, t0);
-  g.gain.exponentialRampToValueAtTime(gain, t0 + 0.006);
+  g.gain.exponentialRampToValueAtTime(gain * MASTER, t0 + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  src.connect(f); f.connect(g); g.connect(ctx.destination);
-  src.start(t0, Math.random() * 0.2, dur + 0.02);
+  src.connect(f); f.connect(g); g.connect(output());
+  src.start(t0, Math.random() * 0.3, dur + 0.02);
 }
 
-function tone({ at = 0, dur = 0.12, freq = 660, gain = 0.07, type = 'sine' }) {
-  const t0 = ctx.currentTime + at;
-  const o = ctx.createOscillator();
-  o.type = type; o.frequency.value = freq;
-  const g = ctx.createGain();
-  g.gain.setValueAtTime(0.0001, t0);
-  g.gain.exponentialRampToValueAtTime(gain, t0 + 0.01);
-  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  o.connect(g); g.connect(ctx.destination);
-  o.start(t0); o.stop(t0 + dur + 0.02);
+/** Bir kartın çuhaya çarpması: havada hışırtı, kâğıdın şaklaması ve çuhanın yuttuğu boğuk vuruş. */
+function slap(at, strength = 1) {
+  const s = strength;
+  burst({ at, dur: jit(0.05), freq: jit(5200), freqEnd: 2600, q: 0.6, gain: 0.07 * s, type: 'highpass', attack: 0.012 }); // hışırtı
+  burst({ at: at + 0.035, dur: jit(0.022), freq: jit(3400), q: 0.8, gain: 0.3 * s, type: 'bandpass', attack: 0.001 }); // şak
+  burst({ at: at + 0.035, dur: jit(0.07), freq: jit(1100), freqEnd: 320, q: 0.5, gain: 0.34 * s, type: 'lowpass', attack: 0.002 }); // çuha yutması
 }
 
 export const sfx = {
-  /** Kart masaya düştü. */
-  card() { if (!ready()) return; burst({ dur: 0.07, freq: 2200, freqEnd: 900, gain: 0.3 }); tone({ dur: 0.06, freq: 150, gain: 0.08 }); },
-  /** El toplandı. */
-  sweep() { if (!ready()) return; burst({ dur: 0.22, freq: 500, freqEnd: 2600, q: 0.7, gain: 0.16, type: 'bandpass' }); },
-  /** Sıra sende. */
-  turn() { if (!ready()) return; tone({ dur: 0.1, freq: 660, gain: 0.05 }); tone({ at: 0.1, dur: 0.14, freq: 880, gain: 0.05 }); },
-  /** Eller dağıtıldı. */
-  deal() { if (!ready()) return; for (let i = 0; i < 6; i++) burst({ at: i * 0.07, dur: 0.05, freq: 2600 - i * 120, q: 1.1, gain: 0.14 }); },
+  /** Kart masaya atıldı. */
+  card() { if (!ready()) return; slap(0, jit(1, 0.15)); },
+  /** El toplandı: kartlar çuha üstünde sürünerek birbirine toplanır. */
+  sweep() {
+    if (!ready()) return;
+    burst({ dur: 0.2, freq: jit(1500), freqEnd: 3200, q: 0.5, gain: 0.1, type: 'bandpass', attack: 0.04 });
+    for (let i = 0; i < 3; i++) burst({ at: 0.05 + i * 0.045, dur: 0.035, freq: jit(2800), q: 0.7, gain: 0.07, type: 'bandpass', attack: 0.004 });
+    burst({ at: 0.2, dur: 0.06, freq: 700, freqEnd: 300, q: 0.5, gain: 0.16, type: 'lowpass', attack: 0.004 }); // destenin masaya vurulup düzeltilmesi
+  },
+  /** Sıra sende: çuhaya iki hafif tıkırtı (masaya parmakla vurmak gibi). */
+  turn() {
+    if (!ready()) return;
+    burst({ dur: 0.045, freq: 900, freqEnd: 400, q: 0.6, gain: 0.16, type: 'lowpass', attack: 0.002 });
+    burst({ at: 0.11, dur: 0.045, freq: 900, freqEnd: 400, q: 0.6, gain: 0.12, type: 'lowpass', attack: 0.002 });
+  },
+  /** Eller dağıtıldı: kartlar sırayla çuhaya fırlatılır. */
+  deal() {
+    if (!ready()) return;
+    for (let i = 0; i < 8; i++) slap(i * 0.085 + Math.random() * 0.012, 0.55);
+  },
 };

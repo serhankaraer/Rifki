@@ -109,11 +109,9 @@ function palette(suit) {
     : { main: '#2d57a3', dark: '#1d3a73', alt: '#c8352c', altDark: '#8f2019', accent: '#e8a21e' };
 }
 
-/** Açık mavi zemin + kıvrım (volüt) süsleri. */
+/** Kıvrım (volüt) süsleri; zemin diğer kartlarla aynı (kağıt) kalır, süsler ince nötr gri. */
 function drawSwirls(ctx, w, h) {
-  ctx.fillStyle = '#dbeaf4';
-  ctx.fillRect(0, 0, w, h);
-  ctx.strokeStyle = '#a9c9df';
+  ctx.strokeStyle = '#dcd8cb';
   ctx.lineWidth = 0.9;
   ctx.lineCap = 'round';
   const spiral = (cx, cy, r, dir, turn = 5.6) => {

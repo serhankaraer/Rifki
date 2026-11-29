@@ -192,3 +192,19 @@ test('ekranlar: bot eli yelpaze, yığınlar .sp-cards içinde; benim yığını
   assert.ok(!/\.seat-panel\.(turn|took)\b/.test(css), 'sıra/aldı renklendirmesi yok');
   assert.ok(css.includes('@media (orientation: landscape)') && css.includes('@media (orientation: portrait)') === false || css.includes('@media (orientation: landscape)'));
 });
+
+test('ekranlar: ceza yığını eğik ve üst üste (grid), değerler açıkta; saray kartı zemini mavi değil; orta kartlar büyük', () => {
+  const screens = fs.readFileSync(path.join(pub, 'screens.js'), 'utf8');
+  const css = fs.readFileSync(path.join(pub, 'style.css'), 'utf8');
+  const art = fs.readFileSync(path.join(pub, 'cardart.js'), 'utf8');
+  assert.ok(screens.includes("'pen-row pile'") && screens.includes("'--pr'") && screens.includes("'--n'"));
+  assert.ok(/\.pen-row\.pile\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fill/.test(css));
+  assert.ok(/--tw:\s*clamp\(52px/.test(css), 'orta kartlar iki kat büyük');
+  assert.ok(!art.includes('#dbeaf4'), 'saray kartı mavi zemin içermemeli');
+});
+
+test('sesler: kart sesi gürültü tabanlı (ton/osilatör yok)', () => {
+  const snd = fs.readFileSync(path.join(pub, 'sound.js'), 'utf8');
+  assert.ok(!snd.includes('createOscillator'));
+  assert.ok(snd.includes('function slap'));
+});

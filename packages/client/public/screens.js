@@ -148,10 +148,22 @@ function takenRow(view, seat) {
   return view.contract?.type === 'EL_ALMAZ' || view.contract?.type === 'KOZ' ? tricksRow(view.tricksTaken?.[seat] ?? 0, seat) : penaltyRow(view.penaltyTaken?.[seat] ?? [], seat);
 }
 
-/** Açık duran ceza kartları: üst üste binen küçük yüzü açık kartlar. */
+// Ceza yığını: kartlar masaya atılmış gibi hafif eğik ve üst üste biner; her kartın köşe göstergesi (değer + takım) açıkta kalır.
+// Sıra/sütun sayısını CSS (grid auto-fill) ekran yönüne ve genişliğe göre kendisi bulur; taşan kartlar yeni satıra/sütuna geçer.
+const PILE_TILT = [-3.2, 2.4, -1.4, 3.6, -2.6, 1.2, 3, -3.8];
+const PILE_DROP = [0, 0.03, -0.02, 0.045, -0.035, 0.015];
+
+/** Açık duran ceza kartları. */
 function penaltyRow(cards, owner) {
-  return h('div', { class: 'pen-row', dataset: { penalty: owner }, 'aria-label': t('game.penaltyCards') },
-    cards.map((c) => cardFace(c, 'mini')));
+  const faces = cards.map((c, i) => {
+    const el = cardFace(c, 'mini');
+    el.style.setProperty('--pr', `${PILE_TILT[i % PILE_TILT.length]}deg`);
+    el.style.setProperty('--pdy', `${PILE_DROP[i % PILE_DROP.length]}`);
+    return el;
+  });
+  const row = h('div', { class: 'pen-row pile', dataset: { penalty: owner }, 'aria-label': t('game.penaltyCards') }, faces);
+  row.style.setProperty('--n', `${Math.max(1, cards.length)}`);
+  return row;
 }
 
 /** El almaz ve Koz: alınan el sayısı önde tek yatay kart + sarı rakam olarak görünür (herkese açık). */

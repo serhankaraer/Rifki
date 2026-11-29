@@ -93,7 +93,7 @@ label { display: block; margin: 14px 0 6px; font-size: 0.9rem; color: var(--mute
 :root {
   --cw: clamp(40px, min(7.4vw, 10dvh), 78px);       /* elimdeki kart genişliği */
   --ch: calc(var(--cw) * 1.42);
-  --tw: clamp(26px, min(6.2vw, 7.6dvh), 52px);     /* masadaki (oynanan) kart genişliği */
+  --tw: clamp(52px, min(12.4vw, 15.2dvh), 104px);     /* masadaki (oynanan) kart genişliği */
   --mw: clamp(20px, min(4.4vw, 5.6dvh), 30px);      /* küçük kart: ceza kartları ve rakip elleri */
   --mh: calc(var(--mw) * 1.42);
   --bw: clamp(27px, min(6.2vw, 8dvh), 54px);      /* bot elleri ve alınan (ceza / el) kartları */
@@ -141,13 +141,27 @@ label { display: block; margin: 14px 0 6px; font-size: 0.9rem; color: var(--mute
 .pen-row .count { flex: 0 0 auto; align-self: center; margin-left: 5px; min-width: 1.4em; padding: 0 5px; border-radius: 999px; background: var(--accent); color: var(--accent-text); font-weight: 800; font-size: 0.8rem; line-height: 1.5em; text-align: center; }
 .pen-row.tricks-row { align-items: center; }
 .pen-row.tricks-row .card.land { flex: 0 0 auto; width: var(--bh); min-width: 0; height: var(--bw); }
-.pen-row .card { flex: 0 1 var(--bw); width: var(--bw); min-width: 9px; height: var(--bh); }
+.pen-row.tricks-row .card { flex: 0 1 var(--bw); width: var(--bw); min-width: 9px; height: var(--bh); }
 .card.mini { font-size: calc(var(--bw) * 0.42); }
 .pen-row .card.mini { padding: 3px 0 0 4px; }
 
 .pos-left .pen-row, .pos-right .pen-row { width: min(calc(var(--bw) * 8.2), calc(var(--side-w) - 14px)); }
+/* ceza yığını: grid; her kart yalnızca `--step` kadar ilerler (köşe göstergesi açıkta), sığmayan kartlar sonraki satıra geçer */
+.pen-row.pile {
+  --pw: calc(var(--bw) * 8.2); --lines: 1;
+  display: grid; box-sizing: border-box; justify-content: start; align-content: start; overflow: visible;
+  width: min(var(--pw), calc(var(--bw) * (0.47 + var(--n, 1) * 0.55)));
+  min-height: calc(var(--bh) * (1 + (var(--lines) - 1) * 0.62) + 2px);
+  height: auto; padding: 0 calc(var(--bw) * 0.45) calc(var(--bh) * 0.38) 0;
+  grid-template-columns: repeat(auto-fill, calc(var(--bw) * 0.55));
+  grid-auto-rows: calc(var(--bh) * 0.62);
+}
+.pen-row.pile .card { flex: none; justify-self: start; width: var(--bw); height: var(--bh); min-width: 0; direction: ltr;
+  transform: translateY(calc(var(--pdy, 0) * var(--bh))) rotate(var(--pr, 0deg)); }
+.pos-left .pen-row.pile, .pos-right .pen-row.pile { --pw: min(calc(var(--bw) * 8.2), calc(var(--side-w) - 14px)); --lines: 4; }
+.pos-left .pen-row.pile, .pos-right .pen-row.pile { margin-top: calc(var(--bw) * -0.5); }
 /* bot eli: yelpaze. Kartlar aynı noktadan `--rot` kadar, yelpazenin altındaki eksen etrafında döner; koltuğa göre tüm yelpaze döndürülür (sırtlar simetrik). */
-.sp-cards { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; }
+.sp-cards { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--bh) * 0.5); min-width: 0; }
 .backs { position: relative; flex: 0 0 auto; width: calc(var(--bw) * 5.6); height: calc(var(--bh) * 1.45); }
 .backs .fan { position: absolute; left: 50%; top: 50%; width: calc(var(--bw) * 5.6); height: calc(var(--bh) * 1.45); margin: calc(var(--bh) * -0.725) 0 0 calc(var(--bw) * -2.8); }
 .pos-top .backs .fan { transform: rotate(180deg); }
@@ -158,20 +172,24 @@ label { display: block; margin: 14px 0 6px; font-size: 0.9rem; color: var(--mute
   transform-origin: 50% calc(100% + var(--bw) * 3.6); transform: rotate(var(--rot, 0deg)); }
 /* dikey ekran: yığınlar elin önünde (üst/alt) ya da yanında (sol/sağ: elin altında, aynı eksende); yatay ekranda tersi */
 @media (orientation: landscape) {
-  .sp-cards { flex-direction: row; }
+  .sp-cards { flex-direction: row; gap: calc(var(--bw) * 0.8); }
   .pos-right .sp-cards { flex-direction: row-reverse; }
-  .pos-top .pen-row:not(.tricks-row) { width: calc(var(--bw) * 6); justify-content: flex-start; }
-  .pos-left .pen-row:not(.tricks-row), .pos-right .pen-row:not(.tricks-row) { flex-direction: column; width: var(--bw); height: calc(var(--bh) * 3.4); }
-  .pos-left .pen-row:not(.tricks-row) .card, .pos-right .pen-row:not(.tricks-row) .card { flex: 0 1 var(--bh); width: var(--bw); height: var(--bh); min-width: 0; min-height: 9px; }
+  .pos-top .pen-row.pile { --pw: calc(var(--bw) * 6); --lines: 2; }
+  /* sol/sağ: yığın dikey sütunlar halinde (en çok 5 kart/sütun, 3 sütun); ilk sütun elin yanında, sonrakiler yanına biner */
+  .pos-left .pen-row.pile, .pos-right .pen-row.pile {
+    grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: calc(var(--bw) * 0.62);
+    grid-template-rows: repeat(auto-fill, calc(var(--bh) * 0.64));
+    width: calc(var(--bw) * 2.24); height: calc(var(--bh) * 3.9); min-height: 0; margin-top: 0; padding: 0 0 calc(var(--bh) * 0.36) 0;
+  }
   .pos-left .pen-row.tricks-row, .pos-right .pen-row.tricks-row, .pos-top .pen-row.tricks-row { width: calc(var(--bh) + var(--bw) * 0.9); }
 }
 /* el şeridi: benim yığınım elimin önünde (dikey) / yanında (yatay) */
-.hand-wrap { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; min-width: 0; }
-.hand-wrap .pen-row { width: calc(var(--bw) * 7); }
+.hand-wrap { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: calc(var(--bh) * 0.3); min-width: 0; }
+.hand-wrap .pen-row.pile { align-content: end; }
 @media (orientation: landscape) {
   .hand-wrap { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; column-gap: 12px; }
   .hand-wrap .hand { grid-column: 2; grid-row: 1; }
-  .hand-wrap .pen-row { grid-column: 3; grid-row: 1; justify-self: start; justify-content: flex-start; margin: 0 0 8px calc(var(--cw) * -0.9); }
+  .hand-wrap .pen-row { grid-column: 3; grid-row: 1; justify-self: start; justify-content: flex-start; margin: 0 0 8px calc(var(--cw) * -0.3); --pw: calc(var(--bw) * 7); --lines: 2; }
 }
 .pen-row .card:last-child, .tricks-row .card:last-of-type { flex-shrink: 0; }
 
@@ -344,7 +362,7 @@ table.sheet { border-collapse: collapse; width: 100%; table-layout: fixed; font-
 .sheet tr.grand th, .sheet tr.grand td { font-size: 1rem; }
 
 @media (max-height: 520px) {
-  :root { --mw: clamp(16px, 4.2dvh, 24px); --bw: clamp(22px, 6.4dvh, 34px); --tw: clamp(22px, 5.6dvh, 28px); }
+  :root { --mw: clamp(16px, 4.2dvh, 24px); --bw: clamp(22px, 6.4dvh, 34px); --tw: clamp(40px, 11.2dvh, 56px); }
   .sx { height: 22px; font-size: 0.74rem; }
   .lt-title { display: none; }
   .last-trick.empty { width: 120px; height: 40px; }

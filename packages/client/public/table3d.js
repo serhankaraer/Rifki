@@ -396,10 +396,9 @@ function rotationOf(el, stop) {
       }
       const pens = [...row.querySelectorAll('.card')];
       if (!pens.length) continue;
-      const full = rel(pens[pens.length - 1]); // son kart kısalmaz: tam boyut
-      pens.forEach((b, i) => {
+      pens.forEach((b, i) => { // yığın kartları hafif eğik ve üst üste: merkez + kendi boyutu + dönüşü
         const r = rel(b);
-        out.push({ key: b.dataset.card, card: b.dataset.card, role: 'pen', seat, idx: i, x: r.x + full.w / 2, y: r.y + full.h / 2, w: full.w, h: full.h });
+        out.push({ key: b.dataset.card, card: b.dataset.card, role: 'pen', seat, idx: i, x: r.x + r.w / 2, y: r.y + r.h / 2, w: b.offsetWidth, h: b.offsetHeight, rot: rotationOf(b, game) });
       });
     }
     return out;

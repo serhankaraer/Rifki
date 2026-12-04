@@ -208,3 +208,12 @@ test('sesler: kart sesi gürültü tabanlı (ton/osilatör yok)', () => {
   assert.ok(!snd.includes('createOscillator'));
   assert.ok(snd.includes('function slap'));
 });
+
+test('ekranlar: çuha el alanını da kapsar (hand-wrap .board içinde) ve yelpaze 2B+3B için ortak', () => {
+  const screens = fs.readFileSync(path.join(pub, 'screens.js'), 'utf8');
+  const css = fs.readFileSync(path.join(pub, 'style.css'), 'utf8');
+  const board = screens.slice(screens.indexOf("h('div', { class: 'board' }"), screens.indexOf('ui.showScores ?'));
+  assert.ok(board.includes("class: 'hand-wrap'"), 'hand-wrap .board içinde olmalı');
+  assert.ok(css.includes("'bottom bottom bottom' 'hand hand hand'"));
+  assert.ok(/^\.hand\s*\{[^}]*--fan-r/m.test(css), 'yelpaze yalnız 3B moduna bağlı değil');
+});

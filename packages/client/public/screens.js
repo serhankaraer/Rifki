@@ -512,8 +512,8 @@ export function tableScreen(state, ui, actions, now) {
       seatPanel(state, pos.bottom, 'bottom', trickInfo, actions, now, outlooks, handNotes, trends),
       lastTrickBox(state, now),
       boardLayer(state, ui, actions, now),
-      traitPopover(state, ui, actions)),
-    h('div', { class: 'hand-wrap' }, takenRow(view, view.seat), myHand(state, actions)),
+      traitPopover(state, ui, actions),
+      h('div', { class: 'hand-wrap' }, takenRow(view, view.seat), myHand(state, actions))),
     ui.showScores ? scoreboard(state, actions) : null,
     toasts(state));
 }

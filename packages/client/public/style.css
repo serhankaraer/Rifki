@@ -100,7 +100,7 @@ label { display: block; margin: 14px 0 6px; font-size: 0.9rem; color: var(--mute
   --bh: calc(var(--bw) * 1.42);
   --side-w: clamp(94px, 21vw, 250px);
 }
-.game { position: relative; height: 100dvh; display: grid; grid-template-rows: 40px minmax(0, 1fr) auto; gap: 6px; padding: 6px 8px 6px; overflow: hidden; }
+.game { position: relative; height: 100dvh; display: grid; grid-template-rows: 40px minmax(0, 1fr); gap: 6px; padding: 6px 8px 6px; overflow: hidden; }
 .topbar { display: flex; align-items: center; gap: 8px; height: 40px; min-width: 0; flex-wrap: nowrap; }
 .topbar > * { flex: 0 0 auto; white-space: nowrap; }
 .topbar button { white-space: nowrap; }
@@ -114,8 +114,8 @@ label { display: block; margin: 14px 0 6px; font-size: 0.9rem; color: var(--mute
 .board {
   position: relative; min-height: 0; display: grid; gap: 4px; padding: 8px;
   grid-template-columns: var(--side-w) minmax(0, 1fr) var(--side-w);
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  grid-template-areas: 'top top top' 'left center right' 'bottom bottom bottom';
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  grid-template-areas: 'top top top' 'left center right' 'bottom bottom bottom' 'hand hand hand';
   background: radial-gradient(ellipse at center, #1a5b3d, #0f3a27 70%); border: 5px solid #3b2a14; border-radius: 22px;
   box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.45); overflow: hidden;
 }
@@ -184,7 +184,7 @@ label { display: block; margin: 14px 0 6px; font-size: 0.9rem; color: var(--mute
   .pos-left .pen-row.tricks-row, .pos-right .pen-row.tricks-row, .pos-top .pen-row.tricks-row { width: calc(var(--bh) + var(--bw) * 0.9); }
 }
 /* el şeridi: benim yığınım elimin önünde (dikey) / yanında (yatay) */
-.hand-wrap { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: calc(var(--bh) * 0.3); min-width: 0; }
+.hand-wrap { grid-area: hand; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: calc(var(--bh) * 0.3); min-width: 0; }
 .hand-wrap .pen-row.pile { align-content: end; }
 @media (orientation: landscape) {
   .hand-wrap { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; column-gap: 12px; }
@@ -550,26 +550,26 @@ table.sheet { border-collapse: collapse; width: 100%; table-layout: fixed; font-
 .game.mode3d .hand .card-btn { transition: none; }
 .topbar button.on { border-color: var(--accent); color: var(--accent); }
 
-/* ---- el: yelpaze (3B) ---- */
+/* ---- el: yelpaze (2B ve 3B) ---- */
 /* Kartlar aynı noktada üst üste durur, her biri `--rot` kadar, elin altındaki bir eksen noktası etrafında döner; tıklama alanları 3B kartlarla birebir örtüşür. */
 /* yelpaze: açı aynı, yarıçap büyük → kartlar az üst üste biner (dokunması kolay). Dar ekranda yarıçap, yelpaze ekrandan taşmayacak kadar küçülür; kenar kartların alçalması için el yukarı alınır. */
-.game.mode3d .hand { position: relative; display: block; overflow: visible; padding: 0; --lift-y: calc(var(--cw) * 0.75); height: calc(var(--ch) * 1.52 + 14px + var(--lift-y));
+.hand { position: relative; display: block; overflow: visible; padding: 0; --lift-y: calc(var(--cw) * 0.75); height: calc(var(--ch) * 1.52 + 14px + var(--lift-y));
   --fan-r: min(calc(var(--cw) * 8.2), calc((100vw - 24px - var(--cw) * 1.9) / 0.94)); }
-.game.mode3d .hand .suit-group { display: contents; }
-.game.mode3d .hand .card-btn,
-.game.mode3d .hand.active .card-btn.legal,
-.game.mode3d .hand.active .card-btn.legal:hover {
+.hand .suit-group { display: contents; }
+.hand .card-btn,
+.hand.active .card-btn.legal,
+.hand.active .card-btn.legal:hover {
   position: absolute; left: 50%; bottom: calc(var(--ch) * 0.52 + var(--lift-y)); margin-left: calc(var(--cw) / -2);
   flex: none; width: var(--cw); min-width: 0; height: var(--ch);
   transform-origin: 50% calc(100% + var(--fan-r));
   transform: rotate(var(--rot, 0deg)) translateY(calc(var(--lift, 0px) * -1));
 }
-.game.mode3d .hand.active .card-btn.legal { --lift: 12px; }
-.game.mode3d .hand.active .card-btn.legal:hover { --lift: 20px; }
+.hand.active .card-btn.legal { --lift: 12px; }
+.hand.active .card-btn.legal:hover { --lift: 20px; }
 
 /* son el: atan oyuncunun baş harfi kartın sağ üstünde */
 .lt-play { position: relative; }
 .lt-who { position: absolute; right: -4px; top: -6px; min-width: 1.35em; height: 1.35em; padding: 0 2px; border-radius: 999px; background: #fff; color: #1a1a1a; border: 1px solid #777; font-size: 0.62rem; font-weight: 800; line-height: 1.2em; text-align: center; pointer-events: none; z-index: 1; }
 .game.mode3d .hand-wrap .pen-row .card { opacity: 0; box-shadow: none; filter: none; }
 .game.mode3d .hand-wrap { position: relative; z-index: 1; }
-.game.mode3d .hand { width: calc(var(--fan-r) * 0.95 + var(--cw)); }
+.hand { width: calc(var(--fan-r) * 0.95 + var(--cw)); }
